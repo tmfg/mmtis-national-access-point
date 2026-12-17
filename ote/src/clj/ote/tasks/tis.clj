@@ -235,15 +235,19 @@
 (defrecord TisTasks [config]
   component/Lifecycle
   (start [{db :db :as this}]
-    (assoc this
-      ::tis-tasks [(chime/chime-at (tasks-util/daily-at
-                                     ; run in testing in the morning so that nightly shutdown doesn't affect the API calls
-                                     (if (:testing-env? config) 8 0) 15)
-                                   (fn [_]
-                                     (#'submit-finap-feeds! config db)))
-                   (chime/chime-at (drop 1 (periodic/periodic-seq (t/now) (t/minutes 10)))
-                                   (fn [_]
-                                     (#'poll-tis-entries! config db)))]))
+    (if (:testing-env? config)
+      (do
+        (log/info "Testing environment: TIS VACO integration tasks disabled.")
+        this)
+      (assoc this
+        ::tis-tasks [(chime/chime-at (tasks-util/daily-at
+                                       ; run in testing in the morning so that nightly shutdown doesn't affect the API calls
+                                       (if (:testing-env? config) 8 0) 15)
+                                     (fn [_]
+                                       (#'submit-finap-feeds! config db)))
+                     (chime/chime-at (drop 1 (periodic/periodic-seq (t/now) (t/minutes 10)))
+                                     (fn [_]
+                                       (#'poll-tis-entries! config db)))])))
   (stop [{stop-tasks ::tis-tasks :as this}]
     (doseq [stop stop-tasks]
       (stop))
